@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ssqf"
-version = "0.1.0"
-description = "Market data and backtesting tools for our student quant fund"
+version = "0.2.0"
+description = "Market data, backtesting and order tools for our student quant fund"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

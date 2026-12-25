@@ -1,16 +1,23 @@
-"""Market data and backtesting tools for our student quant fund."""
+"""Market data, backtesting and order tools for our student quant fund."""
 
 from .backtest import BacktestResult, Costs, backtest
 from .data import DataError, DataSource
 from .ibkr import IBKR
+from .ibkr_orders import IBKRBroker
+from .orders import Broker, Order, OrderError, OrderLimits
 from .yahoo import YFinance
 
 __all__ = [
     "IBKR",
     "BacktestResult",
+    "Broker",
     "Costs",
     "DataError",
     "DataSource",
+    "IBKRBroker",
+    "Order",
+    "OrderError",
+    "OrderLimits",
     "YFinance",
     "backtest",
 ]
