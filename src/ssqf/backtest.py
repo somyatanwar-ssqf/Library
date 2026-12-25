@@ -84,6 +84,7 @@ def backtest(
     cash: float = 100_000,
     costs: Costs = Costs(),
     benchmark: pd.DataFrame | None = None,
+    engine: str = "simple",
 ) -> BacktestResult:
     """Replay `prices` day by day and see how `strategy` would have done.
 
@@ -93,7 +94,12 @@ def backtest(
     prices:    from the `history` method of a data source.
     benchmark: prices to compare with, such as SPY. The comparison buys on the
                first possible day and holds. By default it holds `prices` itself.
+    engine:    "simple" is this file. "lean" sends the strategy's decisions to
+               LEAN, which needs Docker Desktop running. The benchmark always
+               uses the simple engine.
     """
+    if engine not in ("simple", "lean"):
+        raise ValueError(f'engine must be "simple" or "lean", not {engine!r}')
     _check(prices, "prices")
     if not (math.isfinite(cash) and cash > 0):
         raise ValueError("cash must be more than 0")
@@ -110,9 +116,25 @@ def backtest(
             )
         benchmark = benchmark.loc[prices.index]
 
-    equity, trades = _simulate(strategy, prices, cash, costs)
+    if engine == "lean":
+        from . import lean
+
+        equity, trades = lean.simulate(_decide(strategy, prices), prices, cash, costs)
+    else:
+        equity, trades = _simulate(strategy, prices, cash, costs)
     held, _ = _simulate(lambda past: 1, benchmark, cash, costs)
     return BacktestResult(equity, held, trades)
+
+
+def _decide(strategy, prices):
+    """The strategy's answer at each close but the last, seeing only the past.
+
+    The copy holds no later rows, and changing it cannot affect the backtest.
+    """
+    return [
+        _weight(strategy(prices.iloc[:seen].copy()), prices.index[seen - 1])
+        for seen in range(1, len(prices))
+    ]
 
 
 def _simulate(strategy, prices, cash, costs):
@@ -123,11 +145,8 @@ def _simulate(strategy, prices, cash, costs):
     equity = [cash]  # the first day is only watched, so nothing is held yet
     trades = []
 
-    for today in range(1, len(prices)):
-        # Yesterday's close: decide. The copy holds no later rows, and changing
-        # it cannot affect the backtest.
-        wanted = _weight(strategy(prices.iloc[:today].copy()), prices.index[today - 1])
-
+    # Each decision is made at yesterday's close.
+    for today, wanted in enumerate(_decide(strategy, prices), start=1):
         # Today's open: trade.
         if wanted != target:
             target = wanted

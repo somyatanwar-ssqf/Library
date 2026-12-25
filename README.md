@@ -92,13 +92,32 @@ Keep in mind:
 - Prices are adjusted for splits and dividends, so old prices and share counts differ from what you would have seen then. Compare prices with each other, not with fixed levels like "buy under $50".
 - Trying many strategies and keeping the best one on the same data usually gives results that don't last. Save some years to test on at the end.
 
+### Run it in LEAN
+
+[LEAN](https://github.com/QuantConnect/Lean) is the open source engine behind QuantConnect. Add `engine="lean"` to run the same backtest there:
+
+```python
+result = backtest(trend, prices, engine="lean")
+```
+
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) open, and the LEAN image downloaded once with `docker pull quantconnect/lean:latest` (about 14 GB to download, 42 GB on disk). No QuantConnect account is needed, and LEAN runs with no internet access. `examples/lean_backtest.py` runs both engines. Seven years of prices take about a minute in LEAN.
+
+Your strategy runs in our Python, and LEAN gets its daily decisions along with the prices. LEAN then fills the orders and keeps the account. So LEAN checks our trading and accounting, but not whether the strategy itself is a good idea.
+
+Expect small differences between the two:
+
+- **How many shares.** The simple engine picks the number of shares using the opening price it trades at. LEAN picks it the evening before, using the closing price, as you would have to in real life. If the price jumps overnight, a LEAN purchase can cost slightly more than the cash in the account, and LEAN lets the account borrow the difference.
+- **Everything else is set to match:** the trading days, commission, slippage and prices.
+
+LEAN's own statistics are not shown, because it works out some of them, such as the Sharpe ratio, differently. The benchmark always uses the simple engine.
+
 ## Run the tests
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-Add `-m "not network"` to skip the one that downloads real prices.
+Add `-m "not network and not lean"` to skip the ones that download real prices or need Docker.
 
 ## Where things are
 
@@ -108,5 +127,7 @@ Add `-m "not network"` to skip the one that downloads real prices.
 | `src/ssqf/yahoo.py` | Yahoo Finance prices |
 | `src/ssqf/ibkr.py` | IBKR prices, over a read-only connection |
 | `src/ssqf/backtest.py` | The backtester |
+| `src/ssqf/lean.py` | Runs a backtest in LEAN through Docker |
+| `src/ssqf/_lean_algorithm.py` | The part that runs inside LEAN |
 
 To add another broker's prices, make a class like `YFinance` with its own `_fetch`. Orders will get their own files, separate from prices.

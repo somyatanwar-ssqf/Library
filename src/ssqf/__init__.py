@@ -3,6 +3,7 @@
 from .backtest import BacktestResult, Costs, backtest
 from .data import DataError, DataSource
 from .ibkr import IBKR
+from .lean import LeanError
 from .yahoo import YFinance
 
 __all__ = [
@@ -11,6 +12,7 @@ __all__ = [
     "Costs",
     "DataError",
     "DataSource",
+    "LeanError",
     "YFinance",
     "backtest",
 ]

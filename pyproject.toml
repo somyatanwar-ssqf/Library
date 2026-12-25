@@ -23,4 +23,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["network: downloads real data from the internet"]
+markers = [
+    "network: downloads real data from the internet",
+    "lean: runs LEAN in Docker, which must be running",
+]
