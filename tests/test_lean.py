@@ -52,6 +52,7 @@ def test_job_and_results(docker):
 
     assert docker["job"]["decisions"] == {days[0]: 0.5, days[1]: 0.5}
     assert docker["csv"].splitlines()[2] == "20240103 00:00,405000,500000,405000,500000,1000"
+    assert docker["job"]["borrow"] is False
     assert "never" in docker["args"]  # no surprise download
     assert result.equity.tolist() == [1000, 1400, 2300]
     trade = result.trades.iloc[0]
@@ -78,8 +79,11 @@ def test_problems_are_explained(docker):
 
 
 def test_unknown_engine():
+    prices = bars([10, 10], [10, 10])
     with pytest.raises(ValueError, match="engine"):
-        backtest(strategy, bars([10, 10], [10, 10]), engine="zipline")
+        backtest(strategy, prices, engine="zipline")
+    with pytest.raises(ValueError, match="borrow"):
+        backtest(strategy, prices, borrow=True)
 
 
 @pytest.mark.lean
@@ -94,3 +98,25 @@ def test_real_lean_matches_ours_when_sizing_cannot_differ():
     assert len(ours.trades) == 3
     pd.testing.assert_frame_equal(theirs.trades, ours.trades, check_dtype=False)
     pd.testing.assert_series_equal(theirs.equity, ours.equity)
+
+
+@pytest.mark.lean
+@pytest.mark.parametrize("borrow", [False, True])
+def test_real_lean_borrows_only_when_allowed(borrow):
+    prices = bars([100, 110, 110, 121, 121], [100, 110, 110, 121, 121])
+    prices.index = pd.bdate_range("2024-01-02", periods=5, name="date")
+
+    def buy_twice(past):
+        return 0 if len(past) == 2 else 1
+
+    result = backtest(buy_twice, prices, 10_000, engine="lean", borrow=borrow)
+    trades = result.trades
+    flow = trades.shares * trades.price
+    flow = flow.where(trades.side == "sell", -flow) - trades.commission
+    lowest = 10_000 + flow.cumsum().min()
+    assert trades.side.tolist() == ["buy", "sell", "buy"]
+    assert (lowest < 0) == borrow
+    if not borrow:
+        ours = backtest(buy_twice, prices, 10_000)
+        pd.testing.assert_frame_equal(trades, ours.trades, check_dtype=False)
+        pd.testing.assert_series_equal(result.equity, ours.equity)

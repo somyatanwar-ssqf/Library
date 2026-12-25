@@ -19,14 +19,45 @@ def commission(costs, shares, price):
     return min(fee, costs["maximum_fraction"] * shares * price)
 
 
+def affordable(costs, shares, price, cash):
+    """The most shares, up to `shares`, that `cash` can buy with commission."""
+    shares = min(shares, math.floor(cash / price))
+    while shares > 0 and shares * price + commission(costs, shares, price) > cash:
+        shares -= 1
+    return max(shares, 0)
+
+
+class NoBorrowing(EquityFillModel):
+    """Buys fewer shares when the price jumped overnight and cash falls short."""
+
+    def __init__(self, algorithm):
+        super().__init__()
+        self.algorithm = algorithm
+
+    def market_on_open_fill(self, asset, order):
+        fill = super().market_on_open_fill(asset, order)
+        if fill.status == OrderStatus.FILLED and order.quantity > 0:
+            bought = affordable(
+                self.algorithm.costs,
+                int(order.quantity),
+                float(fill.fill_price),
+                float(self.algorithm.portfolio.cash),
+            )
+            self.algorithm.bought[order.id] = bought
+            fill.fill_quantity = bought
+        return fill
+
+
 class OurFees(FeeModel):
-    def __init__(self, costs):
+    def __init__(self, costs, bought):
         super().__init__()
         self.costs = costs
+        self.bought = bought  # orders that NoBorrowing may have made smaller
 
     def get_order_fee(self, parameters):
-        shares = float(parameters.order.absolute_quantity)
-        side = 1 if parameters.order.quantity > 0 else -1
+        order = parameters.order
+        shares = self.bought.get(order.id, float(order.absolute_quantity))
+        side = 1 if order.quantity > 0 else -1
         slippage = side * self.costs["slippage"]
         price = float(parameters.security.open) * (1 + slippage)
         fee = commission(self.costs, shares, price)
@@ -47,6 +78,7 @@ class SsqfAlgorithm(QCAlgorithm):
             job = json.load(file)
         self.costs = job["costs"]
         self.decisions = job["decisions"]
+        self.bought = {}
         self.target = 0.0
         self.equity = {}
         self.fills = []
@@ -65,7 +97,9 @@ class SsqfAlgorithm(QCAlgorithm):
             fill_forward=False,
             data_normalization_mode=DataNormalizationMode.RAW,
         )
-        stock.set_fee_model(OurFees(self.costs))
+        stock.set_fee_model(OurFees(self.costs, self.bought))
+        if not job["borrow"]:
+            stock.set_fill_model(NoBorrowing(self))
         stock.set_slippage_model(OurSlippage(self.costs["slippage"]))
         self.stock = stock.symbol
         self.set_benchmark(lambda time: 1)  # the default needs SPY data
@@ -94,11 +128,7 @@ class SsqfAlgorithm(QCAlgorithm):
             return change
         # Buying: leave enough cash for slippage and commission.
         price = close * (1 + self.costs["slippage"])
-        cash = float(self.portfolio.cash)
-        change = min(change, math.floor(cash / price))
-        while change > 0 and change * price + commission(self.costs, change, price) > cash:
-            change -= 1
-        return max(change, 0)
+        return affordable(self.costs, change, price, float(self.portfolio.cash))
 
     def on_order_event(self, event):
         if event.status == OrderStatus.FILLED:

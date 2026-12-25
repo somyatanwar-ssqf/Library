@@ -27,14 +27,14 @@ class LeanError(Exception):
     """LEAN could not run, or did not finish the backtest."""
 
 
-def simulate(decisions, prices, cash, costs):
+def simulate(decisions, prices, cash, costs, borrow=False):
     """Trade on `decisions` (one per day, except the last) inside LEAN."""
     _check_docker()
     with tempfile.TemporaryDirectory(
         prefix="ssqf-lean-", ignore_cleanup_errors=True
     ) as name:
         folder = Path(name)
-        _write_job(folder, decisions, prices, cash, costs)
+        _write_job(folder, decisions, prices, cash, costs, borrow)
         log = _run(folder)
         results = folder / "job" / "results.json"
         if not results.exists():
@@ -65,7 +65,7 @@ def _docker(*args, timeout=60):
     )
 
 
-def _write_job(folder, decisions, prices, cash, costs):
+def _write_job(folder, decisions, prices, cash, costs, borrow):
     days = [str(day.date()) for day in prices.index]
     job = folder / "job"
     job.mkdir()
@@ -77,6 +77,7 @@ def _write_job(folder, decisions, prices, cash, costs):
                 "last": days[-1],
                 "cash": cash,
                 "costs": asdict(costs),
+                "borrow": borrow,
                 "decisions": dict(zip(days, decisions, strict=False)),
             }
         )

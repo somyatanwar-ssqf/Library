@@ -106,7 +106,7 @@ Your strategy runs in our Python, and LEAN gets its daily decisions along with t
 
 Expect small differences between the two:
 
-- **How many shares.** The simple engine picks the number of shares using the opening price it trades at. LEAN picks it the evening before, using the closing price, as you would have to in real life. If the price jumps overnight, a LEAN purchase can cost slightly more than the cash in the account, and LEAN lets the account borrow the difference.
+- **How many shares.** The simple engine picks the number of shares using the opening price it trades at. LEAN picks it the evening before, using the closing price, as you would have to in real life. If the price then jumps overnight and the cash falls short, LEAN buys fewer shares. Add `borrow=True` to let it borrow the difference instead, with no interest charged.
 - **Everything else is set to match:** the trading days, commission, slippage and prices.
 
 LEAN's own statistics are not shown, because it works out some of them, such as the Sharpe ratio, differently. The benchmark always uses the simple engine.

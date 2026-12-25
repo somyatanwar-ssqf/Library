@@ -85,6 +85,7 @@ def backtest(
     costs: Costs = Costs(),
     benchmark: pd.DataFrame | None = None,
     engine: str = "simple",
+    borrow: bool = False,
 ) -> BacktestResult:
     """Replay `prices` day by day and see how `strategy` would have done.
 
@@ -97,9 +98,14 @@ def backtest(
     engine:    "simple" is this file. "lean" sends the strategy's decisions to
                LEAN, which needs Docker Desktop running. The benchmark always
                uses the simple engine.
+    borrow:    only for LEAN. If the price jumps overnight, a purchase can cost
+               more than the cash in the account. False buys fewer shares; True
+               borrows the difference, free of interest.
     """
     if engine not in ("simple", "lean"):
         raise ValueError(f'engine must be "simple" or "lean", not {engine!r}')
+    if borrow and engine != "lean":
+        raise ValueError('borrow=True needs engine="lean"')
     _check(prices, "prices")
     if not (math.isfinite(cash) and cash > 0):
         raise ValueError("cash must be more than 0")
@@ -119,7 +125,8 @@ def backtest(
     if engine == "lean":
         from . import lean
 
-        equity, trades = lean.simulate(_decide(strategy, prices), prices, cash, costs)
+        decisions = _decide(strategy, prices)
+        equity, trades = lean.simulate(decisions, prices, cash, costs, borrow)
     else:
         equity, trades = _simulate(strategy, prices, cash, costs)
     held, _ = _simulate(lambda past: 1, benchmark, cash, costs)
