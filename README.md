@@ -91,6 +91,25 @@ Keep in mind:
 - Prices are adjusted for splits and dividends, so old prices and share counts differ from what you would have seen then. Compare prices with each other, not with fixed levels like "buy under $50".
 - Trying many strategies and keeping the best one on the same data usually gives results that don't last. Save some years to test on at the end.
 
+### Run it in LEAN
+
+[LEAN](https://github.com/QuantConnect/Lean) is the open source engine behind QuantConnect. Add `engine="lean"` to run the same backtest there:
+
+```python
+result = backtest(trend, prices, engine="lean")
+```
+
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) open, and the LEAN image downloaded once with `docker pull quantconnect/lean:latest` (about 14 GB to download, 42 GB on disk). No QuantConnect account is needed, and LEAN runs with no internet access. `examples/lean_backtest.py` runs both engines. Seven years of prices take about a minute in LEAN.
+
+Your strategy runs in our Python, and LEAN gets its daily decisions along with the prices. LEAN then fills the orders and keeps the account. So LEAN checks our trading and accounting, but not whether the strategy itself is a good idea.
+
+Expect small differences between the two:
+
+- **How many shares.** The simple engine picks the number of shares using the opening price it trades at. LEAN picks it the evening before, using the closing price, as you would have to in real life. If the price then jumps overnight and the cash falls short, LEAN buys fewer shares. Add `borrow=True` to let it borrow the difference instead, with no interest charged.
+- **Everything else is set to match:** the trading days, commission, slippage and prices.
+
+LEAN's own statistics are not shown, because it works out some of them, such as the Sharpe ratio, differently. The benchmark always uses the simple engine.
+
 ## Place orders
 
 **This has not been tried against a real IBKR connection yet, not even a practice one.** Its tests use a stand-in. Try it on a practice account first, with `examples\paper_order.py`.
@@ -141,7 +160,7 @@ Keep in mind:
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-Add `-m "not network"` to skip the one that downloads real prices.
+Add `-m "not network and not lean"` to skip the ones that download real prices or need Docker.
 
 ## Where things are
 
@@ -154,5 +173,7 @@ Add `-m "not network"` to skip the one that downloads real prices.
 | `src/ssqf/orders.py` | The common order format, the limits, the log, and the `Broker` class every broker follows |
 | `src/ssqf/ibkr_orders.py` | IBKR orders. The only file that can send one |
 | `src/ssqf/ibkr_connection.py` | Connecting to TWS, shared by IBKR prices and orders |
+| `src/ssqf/lean.py` | Runs a backtest in LEAN through Docker |
+| `src/ssqf/_lean_algorithm.py` | The part that runs inside LEAN |
 
 To add another broker's prices, make a class like `YFinance` with its own `_fetch`. To add its orders, make a class like `IBKRBroker`.
